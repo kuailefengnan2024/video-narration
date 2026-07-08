@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# 环境与密钥
+.env
+.env.*
+*.local
+
+# 输入输出（运行时产物，不入库）
+inputs/video/*
+!inputs/video/.gitkeep
+outputs/frames/*
+!outputs/frames/.gitkeep
+outputs/narration/*
+!outputs/narration/.gitkeep
+
+# 多媒体与缓存
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.jpg
+*.jpeg
+*.png
+*.webp
+.cache/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+Thumbs.db
+.DS_Store
