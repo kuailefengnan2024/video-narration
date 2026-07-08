@@ -16,9 +16,9 @@ flowchart TB
 
 | 文件 | 职责 | 你要改什么 |
 |------|------|------------|
-| `background.txt` | 任务背景与角色定位 | 一般不用常改 |
-| `style.txt` | 文案风格：三层思路、幽默基调、约束 | **最常维护** |
-| `user.txt` | 入口：组装背景 + 风格，并定义输出格式（每图三候选） | 想改输出格式时动它 |
+| `background.txt` | **当前视频 case 的背景**（如：济州岛旅游 vlog） | **每换一批素材改一次** |
+| `style.txt` | 文案风格：三层思路、幽默基调、约束 | 调风格时改 |
+| `user.txt` | 入口：角色设定 + 组装背景/风格 + 输出格式 | 一般不用常改 |
 
 ## 目录结构
 
@@ -40,9 +40,17 @@ video-narration/
 pip install -r requirements.txt -i https://bytedpypi.byted.org/simple
 ```
 
-1. 编辑 `prompts/style.txt`
-2. 视频放进 `inputs/video/`
+1. 编辑 `prompts/background.txt`（本片背景）和 `prompts/style.txt`
+2. 在 `run.py` 顶部填写 `VIDEO_PATH`（单个）或 `VIDEO_DIR`（批量）
 3. `python run.py`
+
+### run.py 视频输入参数
+
+```python
+MODE = "single"                              # single | batch
+VIDEO_PATH = r"inputs/video/jeju_day1.mp4"   # 单个视频（绝对/相对路径均可）
+VIDEO_DIR = r"D:\素材\待处理"                 # 批量目录；留空则用 inputs/video/
+```
 
 环境变量：
 

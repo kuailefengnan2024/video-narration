@@ -1,6 +1,6 @@
 """
 【功能描述】旁白生成端到端流水线编排
-【输入】视频名、提示词入口名、抽帧配置、项目根目录
+【输入】视频文件路径、提示词入口名、抽帧配置、项目根目录
 【输出】旁白文本文件路径
 """
 
@@ -12,34 +12,38 @@ from .frame_sampler import FrameSamplingConfig, build_sampling_plan, extract_fra
 from .llm_client import generate_narration
 from .prompt_loader import resolve_prompt
 
+VIDEO_EXTENSIONS = (".mp4", ".mov", ".mkv", ".webm", ".avi")
+
 
 def run_pipeline(
-    video_name: str,
+    video_path: Path,
     project_root: Path,
     *,
+    output_name: str | None = None,
     prompt_name: str = "user",
     sampling: FrameSamplingConfig | None = None,
 ) -> Path:
     """执行完整流水线：抽帧 → 组合提示词 → LLM 生成旁白 → 写文件。"""
     root = Path(project_root)
     cfg = sampling or FrameSamplingConfig()
+    video_path = _resolve_video_path(video_path, root)
+
+    name = output_name or video_path.stem
     prompts_dir = root / "prompts"
-    video_dir = root / "inputs" / "video"
-    video_path = _find_video(video_dir, video_name)
-    frames_dir = root / "outputs" / "frames" / video_name
-    narration_path = root / "outputs" / "narration" / f"{video_name}.txt"
+    frames_dir = root / "outputs" / "frames" / name
+    narration_path = root / "outputs" / "narration" / f"{name}.txt"
 
     prompt = resolve_prompt(prompts_dir, prompt_name)
 
     duration = probe_duration_sec(video_path)
     plan = build_sampling_plan(duration, cfg)
     print(
+        f"  视频: {video_path}\n"
         f"  抽帧: {duration:.1f}s → {plan.frame_count} 帧 "
         f"(送 VLM, 详见 {frames_dir / 'sampling.json'})"
     )
 
     frame_paths = extract_frames(video_path, frames_dir, cfg)
-
     narration = generate_narration(prompt, frame_paths)
 
     narration_path.parent.mkdir(parents=True, exist_ok=True)
@@ -47,24 +51,34 @@ def run_pipeline(
     return narration_path
 
 
-VIDEO_EXTENSIONS = (".mp4", ".mov", ".mkv", ".webm", ".avi")
+def _resolve_video_path(video_path: Path, project_root: Path) -> Path:
+    """解析视频路径，支持相对项目根目录。"""
+    path = Path(video_path)
+    if not path.is_absolute():
+        path = project_root / path
+    path = path.resolve()
+
+    if not path.exists():
+        raise FileNotFoundError(f"视频不存在: {path}")
+    if path.suffix.lower() not in VIDEO_EXTENSIONS:
+        raise ValueError(
+            f"不支持的视频格式: {path.suffix}，支持 {', '.join(VIDEO_EXTENSIONS)}"
+        )
+    return path
 
 
-def _find_video(video_dir: Path, video_name: str) -> Path:
-    """按主文件名查找视频，支持常见扩展名。"""
+def list_videos(video_dir: Path, project_root: Path | None = None) -> list[Path]:
+    """列出目录下全部视频文件（去重、排序）。"""
+    root = Path(project_root) if project_root else None
+    path = Path(video_dir)
+    if root and not path.is_absolute():
+        path = root / path
+    path = path.resolve()
+
+    if not path.is_dir():
+        raise NotADirectoryError(f"视频目录不存在: {path}")
+
+    videos: list[Path] = []
     for ext in VIDEO_EXTENSIONS:
-        candidate = video_dir / f"{video_name}{ext}"
-        if candidate.exists():
-            return candidate
-    raise FileNotFoundError(
-        f"视频不存在: {video_dir / video_name}[{','.join(VIDEO_EXTENSIONS)}]"
-    )
-
-
-def list_videos(video_dir: Path) -> list[str]:
-    """列出 inputs/video 下所有视频主文件名（去重、排序）。"""
-    names: set[str] = set()
-    for ext in VIDEO_EXTENSIONS:
-        for path in video_dir.glob(f"*{ext}"):
-            names.add(path.stem)
-    return sorted(names)
+        videos.extend(path.glob(f"*{ext}"))
+    return sorted({p.resolve() for p in videos}, key=lambda p: p.name.lower())
