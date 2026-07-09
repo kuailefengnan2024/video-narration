@@ -22,6 +22,7 @@ def run_pipeline(
     output_name: str | None = None,
     prompt_name: str = "user",
     sampling: FrameSamplingConfig | None = None,
+    model: str,
 ) -> Path:
     """执行完整流水线：抽帧 → 组合提示词 → LLM 生成旁白 → 写文件。"""
     root = Path(project_root)
@@ -44,7 +45,7 @@ def run_pipeline(
     )
 
     frame_paths = extract_frames(video_path, frames_dir, cfg)
-    narration = generate_narration(prompt, frame_paths)
+    narration = generate_narration(prompt, frame_paths, model=model)
 
     narration_path.parent.mkdir(parents=True, exist_ok=True)
     narration_path.write_text(narration.strip() + "\n", encoding="utf-8")

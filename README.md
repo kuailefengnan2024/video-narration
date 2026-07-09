@@ -41,24 +41,25 @@ pip install -r requirements.txt -i https://bytedpypi.byted.org/simple
 ```
 
 1. 编辑 `prompts/background.txt`（本片背景）和 `prompts/style.txt`
-2. 在 `run.py` 顶部填写 `VIDEO_PATH`（单个）或 `VIDEO_DIR`（批量）
+2. 在 `run.py` 顶部填写 `VIDEO_PATH` / `VIDEO_PATHS`，以及 `MODEL`
 3. `python run.py`
 
-### run.py 视频输入参数
+### run.py 前置参数
 
 ```python
-MODE = "single"                              # single | batch
-VIDEO_PATH = r"inputs/video/jeju_day1.mp4"   # 单个视频（绝对/相对路径均可）
-VIDEO_DIR = r"D:\素材\待处理"                 # 批量目录；留空则用 inputs/video/
+MODE = "list"                                # single | batch | list
+VIDEO_PATHS = [r"...mp4", ...]               # MODE=list
+MODEL = "doubao-seed-2-1-pro-260628"         # 视觉模型，改这里切换
+PROMPT = "user"
 ```
+
+`.env` 只放密钥（`ARK_API_KEY`），不放模型选择。
 
 环境变量：
 
 | 变量 | 说明 |
 |------|------|
-| `APICORE_API_KEY` | API 密钥 |
-| `APICORE_BASE_URL` | API 入口 |
-| `APICORE_MODEL` | 视觉模型，**Doubao 2.1**（填控制台 endpoint ID） |
+| `ARK_API_KEY` | 火山方舟 API 密钥（写在 `.env`） |
 
 ## 抽帧策略（Doubao 2.1）
 
@@ -66,13 +67,13 @@ VIDEO_DIR = r"D:\素材\待处理"                 # 批量目录；留空则用
 
 | 视频时长 | 送 VLM 帧数 | 采样逻辑 |
 |----------|------------|----------|
-| ≤ 15s | 3（`min_frames`） | 固定最少，覆盖头中尾 |
-| 15s ~ 1min | 3 → 5 | 锚点间线性插值 |
+| < 10s | **1** | 仅抽正中一帧 |
+| 10s ~ 1min | 1 → 5 | 锚点间线性插值 |
 | 1 ~ 3min | 5 → 7 | 锚点间线性插值 |
 | 3 ~ 10min | 7 → 9 | 锚点间线性插值 |
 | > 10min | 10（`max_frames`） | 封顶 |
 
-**位置策略**：首帧 / 尾帧锚定在片头片尾 margin 之外，中间均匀插值；相邻帧至少间隔 0.4s。
+**位置策略**：单帧取 `时长 / 2`；多帧时首帧 / 尾帧锚定片头片尾 margin 之外，中间均匀插值。
 
 **调参**：`run.py` 的 `SAMPLING`；排查看 `outputs/frames/*/sampling.json`。
 
