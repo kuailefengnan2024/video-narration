@@ -8,17 +8,23 @@
 
 ```mermaid
 flowchart TB
-    BG[background.txt] --> U[user.txt 入口]
+    BG[background.txt] --> U[user.txt 初稿]
     ST[style.txt] --> U
-    U --> LLM
-    F[视频关键帧] --> LLM
+    U --> DRAFT[初稿 .draft.txt]
+    BG --> P[polish.txt 打磨]
+    ST --> P
+    DRAFT --> P
+    P --> FINAL[成稿 .txt]
+    F[视频关键帧] --> U
+    F --> P
 ```
 
 | 文件 | 职责 | 你要改什么 |
 |------|------|------------|
-| `background.txt` | **当前视频 case 的背景**（如：济州岛旅游 vlog） | **每换一批素材改一次** |
-| `style.txt` | 文案风格：三层思路、幽默基调、约束 | 调风格时改 |
-| `user.txt` | 入口：角色设定 + 组装背景/风格 + 输出格式 | 一般不用常改 |
+| `background.txt` | **当前视频 case 的背景** | **每换一批素材改一次** |
+| `style.txt` | 文案风格标准 | 调风格时改 |
+| `user.txt` | 初稿入口 | 一般不用常改 |
+| `polish.txt` | **二轮打磨**：对照标准 + 初稿压到极致 | 想改打磨策略时动它 |
 
 ## 目录结构
 
@@ -41,17 +47,21 @@ pip install -r requirements.txt -i https://bytedpypi.byted.org/simple
 ```
 
 1. 编辑 `prompts/background.txt`（本片背景）和 `prompts/style.txt`
-2. 在 `run.py` 顶部填写 `VIDEO_PATH` / `VIDEO_PATHS`，以及 `MODEL`
-3. `python run.py`
+2. 把视频放进 `inputs/video/`，或在 `run.py` 改 `VIDEO_DIR` 指向任意文件夹
+3. `python run.py`（并行处理该目录下全部视频）
 
 ### run.py 前置参数
 
 ```python
-MODE = "list"                                # single | batch | list
-VIDEO_PATHS = [r"...mp4", ...]               # MODE=list
-MODEL = "doubao-seed-2-1-pro-260628"         # 视觉模型，改这里切换
+VIDEO_DIR = r"inputs/video"                  # 视频文件夹
+MAX_WORKERS = 3                              # 并行数
+ENABLE_POLISH = True                         # 二轮打磨开关
+MODEL = "doubao-seed-2-1-pro-260628"
 PROMPT = "user"
 ```
+
+流水线：抽帧 → 初稿（`*.draft.txt`）→ 打磨（`*.txt`）。  
+打磨模块用 `style` + `background` + 初稿再压一轮；单条失败不影响其他。
 
 `.env` 只放密钥（`ARK_API_KEY`），不放模型选择。
 

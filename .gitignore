@@ -13,19 +13,23 @@ venv/
 *.local
 
 # 输入输出（运行时产物，不入库）
+# inputs/video/ 下的视频素材一律不提交，只保留目录占位
 inputs/video/*
 !inputs/video/.gitkeep
 outputs/frames/*
 !outputs/frames/.gitkeep
 outputs/narration/*
 !outputs/narration/.gitkeep
+*.draft.txt
 
-# 多媒体与缓存
+# 多媒体与缓存（全局兜底，含 inputs/video 外的拷贝）
 *.mp4
 *.mov
 *.avi
 *.mkv
 *.webm
+*.MP4
+*.MOV
 *.jpg
 *.jpeg
 *.png
