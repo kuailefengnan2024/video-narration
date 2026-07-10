@@ -21,9 +21,6 @@ class VideoToolError(RuntimeError):
 class FrameSamplingConfig:
     """抽帧策略参数 — 在 run.py 顶部统一调整。"""
 
-    min_frames: int = 3
-    max_frames: int = 10
-
     # < ultra_short_max（默认 10s）：只抽正中 1 帧
     ultra_short_max: float = 10.0
 
@@ -34,6 +31,10 @@ class FrameSamplingConfig:
     tier_medium_cap: int = 5
     tier_long_cap: int = 7
     tier_xlong_cap: int = 9
+
+    # > 10min：从 tier_xlong_cap 起按间隔继续增长，无硬封顶
+    # 仍受 min_gap_sec 物理约束（帧间距不能小于该值）
+    seconds_per_frame: float = 90.0
 
     margin_ratio: float = 0.05
     margin_max_sec: float = 2.0
@@ -55,11 +56,12 @@ class SamplingPlan:
             "duration_sec": round(self.duration_sec, 3),
             "frame_count": self.frame_count,
             "timestamps_sec": [round(t, 3) for t in self.timestamps_sec],
-            "policy": "tiered_anchor_v1",
+            "policy": "tiered_uncapped_v2",
             "backend": self.backend,
             "config": {
-                "min_frames": self.config.min_frames,
-                "max_frames": self.config.max_frames,
+                "seconds_per_frame": self.config.seconds_per_frame,
+                "tier_xlong_cap": self.config.tier_xlong_cap,
+                "min_gap_sec": self.config.min_gap_sec,
             },
         }
 
@@ -129,7 +131,7 @@ def compute_frame_count(duration_sec: float, cfg: FrameSamplingConfig) -> int:
     | 10s ~ 1min    | 1 → 5（插值） |
     | 1 ~ 3min      | 5 → 7 |
     | 3 ~ 10min     | 7 → 9 |
-    | > 10min       | 10（封顶） |
+    | > 10min       | 9 + (t-600)/seconds_per_frame，无硬封顶 |
     """
     if duration_sec < cfg.ultra_short_max:
         return 1
@@ -144,13 +146,14 @@ def compute_frame_count(duration_sec: float, cfg: FrameSamplingConfig) -> int:
     for (d0, f0), (d1, f1) in zip(anchors, anchors[1:]):
         if duration_sec <= d1:
             t = (duration_sec - d0) / (d1 - d0)
-            return _clamp(int(round(f0 + t * (f1 - f0))), 1, cfg.max_frames)
+            return max(1, int(round(f0 + t * (f1 - f0))))
 
-    return cfg.max_frames
-
-
-def _clamp(value: int, low: int, high: int) -> int:
-    return max(low, min(high, value))
+    # 长视频：按间隔线性扩展；唯一上限是 min_gap 物理约束
+    interval = max(cfg.seconds_per_frame, cfg.min_gap_sec)
+    extra = (duration_sec - cfg.tier_xlong_max) / interval
+    count = int(round(cfg.tier_xlong_cap + extra))
+    max_by_gap = max(1, int(duration_sec / cfg.min_gap_sec) + 1)
+    return max(cfg.tier_xlong_cap, min(count, max_by_gap))
 
 
 def sample_timestamps(duration_sec: float, frame_count: int, cfg: FrameSamplingConfig) -> list[float]:
@@ -296,8 +299,13 @@ def _extract_frames_opencv(
             ok, frame = cap.read()
             if not ok or frame is None:
                 raise VideoToolError(f"opencv 抽帧失败 @ {ts:.2f}s")
-            if not cv2.imwrite(str(out_path), frame, [cv2.IMWRITE_JPEG_QUALITY, cfg.jpeg_quality]):
-                raise VideoToolError(f"opencv 写入失败: {out_path}")
+            # Windows 下 cv2.imwrite 对非 ASCII 路径常失败，改用 imencode + 写字节
+            ok_enc, buf = cv2.imencode(
+                ".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, cfg.jpeg_quality]
+            )
+            if not ok_enc:
+                raise VideoToolError(f"opencv 编码失败: {out_path}")
+            out_path.write_bytes(buf.tobytes())
             paths.append(out_path)
     finally:
         cap.release()
